@@ -10,7 +10,6 @@
 
 #include <pthread.h>
 #endif
-#include <queue>
 
 using namespace v8;
 using Callback = Nan::Callback;
@@ -18,8 +17,6 @@ static bool sIsRunning = false;
 static bool sIsDebug = false;
 
 static HookProcessWorker* sIOHook = nullptr;
-
-static std::queue<uiohook_event> zqueue;
 
 // Native thread errors.
 #define UIOHOOK_ERROR_THREAD_CREATE       0x10
@@ -121,10 +118,7 @@ void dispatch_proc(uiohook_event * const event) {
     case EVENT_MOUSE_MOVED:
     case EVENT_MOUSE_DRAGGED:
     case EVENT_MOUSE_WHEEL:
-      uiohook_event event_copy;
-      memcpy(&event_copy, event, sizeof(uiohook_event));
-      zqueue.push(event_copy);
-      sIOHook->fHookExecution->Send(event, sizeof(uiohook_event));
+      sIOHook->fHookExecution->Send(event, 1);
       break;
   }
 }
@@ -404,7 +398,7 @@ void stop() {
 }
 
 HookProcessWorker::HookProcessWorker(Nan::Callback * callback) :
-Nan::AsyncProgressWorkerBase<uiohook_event>(callback),
+Nan::AsyncProgressQueueWorker<uiohook_event>(callback),
 fHookExecution(nullptr)
 {
 
@@ -475,24 +469,20 @@ v8::Local<v8::Object> fillEventObject(uiohook_event event) {
   return obj;
 }
 
-void HookProcessWorker::HandleProgressCallback(const uiohook_event * event, size_t size)
+void HookProcessWorker::HandleProgressCallback(const uiohook_event * event, size_t count)
 {
-  uiohook_event ev;
-  while (!zqueue.empty()) {
-    ev = zqueue.front();
+  for (size_t i = 0; i < count; i++) {
 
     HandleScope scope(Isolate::GetCurrent());
 
-    v8::Local<v8::Object> obj = fillEventObject(ev);
+    v8::Local<v8::Object> obj = fillEventObject(event[i]);
 
     v8::Local<v8::Value> argv[] = { obj };
     callback->Call(1, argv);
-
-    zqueue.pop();
   }
 }
 
-void HookProcessWorker::Execute(const Nan::AsyncProgressWorkerBase<uiohook_event>::ExecutionProgress& progress)
+void HookProcessWorker::Execute(const HookExecution& progress)
 {
   fHookExecution = &progress;
   run();
