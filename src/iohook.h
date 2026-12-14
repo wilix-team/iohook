@@ -6,17 +6,17 @@
 
 #include "uiohook.h"
 
-class HookProcessWorker : public Nan::AsyncProgressWorkerBase<uiohook_event>
+class HookProcessWorker : public Nan::AsyncProgressQueueWorker<uiohook_event>
 {
   public:
   
-    typedef Nan::AsyncProgressWorkerBase<uiohook_event>::ExecutionProgress HookExecution;
+    typedef Nan::AsyncProgressQueueWorker<uiohook_event>::ExecutionProgress HookExecution;
   
     HookProcessWorker(Nan::Callback * callback);
   
-    void Execute(const ExecutionProgress& progress);
+    void Execute(const HookExecution& progress);
   
-    void HandleProgressCallback(const uiohook_event *event, size_t size);
+    void HandleProgressCallback(const uiohook_event *event, size_t count);
   
     void Stop();
   
